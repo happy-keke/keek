@@ -225,21 +225,60 @@ function unlock(): void {
   holdMediaChannel()
 }
 
-function silence(): void {
-  if ('speechSynthesis' in window) window.speechSynthesis.cancel()
+// iOS Safari can drop an utterance that is queued right after cancel().
+const CANCEL_GAP_MS = 120
+const START_TIMEOUT_MS = 1000
+
+// Kept here so the browser cannot garbage-collect an utterance before it is spoken.
+let utterance: SpeechSynthesisUtterance | null = null
+let speechTimer: number | undefined
+let cancelledAt = -Infinity
+
+function cancelSpeech(): void {
+  window.speechSynthesis.cancel()
+  cancelledAt = performance.now()
 }
 
+function silence(): void {
+  window.clearTimeout(speechTimer)
+  utterance = null
+  if ('speechSynthesis' in window) cancelSpeech()
+}
+
+function startSpeech(text: string, retry: boolean): void {
+  const synth = window.speechSynthesis
+  const current = new SpeechSynthesisUtterance(text)
+  utterance = current
+  current.lang = 'zh-CN'
+  current.rate = 0.95
+  current.pitch = 1.35
+  const voice = synth.getVoices().find((item) => item.lang.replace('_', '-') === 'zh-CN')
+  if (voice) current.voice = voice
+  let started = false
+  current.onstart = current.onend = () => {
+    started = true
+  }
+  synth.speak(current)
+  if (!retry) return
+  speechTimer = window.setTimeout(() => {
+    if (started || synth.speaking || utterance !== current) return
+    cancelSpeech()
+    speechTimer = window.setTimeout(() => startSpeech(text, false), CANCEL_GAP_MS)
+  }, START_TIMEOUT_MS)
+}
+
+/** Says only the latest text: a newer call replaces whatever is being said. */
 function speak(text: string): void {
   if (!voiceOn.value || !('speechSynthesis' in window)) return
   const synth = window.speechSynthesis
-  synth.cancel()
-  const utterance = new SpeechSynthesisUtterance(text)
-  utterance.lang = 'zh-CN'
-  utterance.rate = 0.95
-  utterance.pitch = 1.35
-  const voice = synth.getVoices().find((item) => item.lang.replace('_', '-') === 'zh-CN')
-  if (voice) utterance.voice = voice
-  synth.speak(utterance)
+  window.clearTimeout(speechTimer)
+  if (synth.speaking || synth.pending) cancelSpeech()
+  else if (performance.now() - cancelledAt >= CANCEL_GAP_MS) {
+    // Speaking inside the tap itself is what unlocks speech on iOS.
+    startSpeech(text, true)
+    return
+  }
+  speechTimer = window.setTimeout(() => startSpeech(text, true), CANCEL_GAP_MS)
 }
 
 function setPack(next: SoundPack): void {
