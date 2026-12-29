@@ -1,0 +1,14 @@
+{
+  "name": "数字怪兽计算器",
+  "short_name": "数字怪兽",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#a9e0d0",
+  "theme_color": "#a9e0d0",
+  "icons": [
+    { "src": "./icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
