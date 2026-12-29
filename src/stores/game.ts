@@ -147,6 +147,14 @@ export const useGameStore = defineStore('game', () => {
     if (left.value === '') left.value = '0'
     // Chain: "2 + 3 +" becomes "5 +".
     if (!outcome.value && right.value !== '' && !compute()) return
+    if (outcome.value && outcome.value.remainder > 0) {
+      // Carrying only the quotient would silently drop the remainder: 7 ÷ 2 × 2 is not 6.
+      sound.operator()
+      if (chewing.value) return
+      message.value = `还剩 ${outcome.value.remainder} 个，不能接着算，按数字算新的吧`
+      sound.speak(message.value)
+      return
+    }
     if (outcome.value) {
       const carried = String(outcome.value.value)
       resetCalc()

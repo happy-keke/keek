@@ -3,7 +3,7 @@ import { computed, ref, useTemplateRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useFitSize } from '../composables/useFitSize'
 import { useSound } from '../composables/useSound'
-import { placeValues } from '../lib/math'
+import { placeValues, type CandyKind } from '../lib/math'
 import { useGameStore } from '../stores/game'
 
 const game = useGameStore()
@@ -15,9 +15,16 @@ const counted = ref<Record<string, number>>({})
 const signature = computed(() => JSON.stringify(candies.value))
 watch(signature, () => (counted.value = {}))
 
-const total = computed(() => candies.value?.reduce((sum, group) => sum + group.candies.length, 0) ?? 0)
+/** Smaller candies (px) are too hard for little fingers, so they are only for looking at. */
+const MIN_TAP_SIZE = 30
 
-useFitSize(useTemplateRef<HTMLDivElement>('groups'), signature, { property: '--candy', max: 58, min: 7 })
+const candySize = useFitSize(useTemplateRef<HTMLDivElement>('groups'), signature, { property: '--candy', max: 58, min: 7 })
+
+function canCount(kind: CandyKind): boolean {
+  return kind !== 'eaten' && candySize.value >= MIN_TAP_SIZE
+}
+
+const countable = computed(() => candies.value?.some((group) => group.candies.some(canCount)) ?? false)
 
 const places = computed(() => {
   if (mode.value !== 'calc' || candies.value || failed.value || left.value === '') return []
@@ -28,7 +35,7 @@ const hint = computed(() => {
   if (message.value) return message.value
   if (mode.value === 'music') return song.value ? `跟着发光的键弹《${song.value.title}》` : '想弹什么就弹什么'
   if (mode.value === 'calc' && left.value === '') return '喂我吃数字吧！'
-  return total.value > 0 ? '点点糖果，一起数' : ''
+  return countable.value ? '点点糖果，一起数' : ''
 })
 
 function count(key: string): void {
@@ -64,7 +71,8 @@ function count(key: string): void {
           type="button"
           class="candy"
           :class="[kind, { counted: counted[`${g}-${c}`] }]"
-          :aria-label="`糖果 ${c + 1}`"
+          :disabled="!canCount(kind)"
+          :aria-label="kind === 'eaten' ? '被吃掉的糖果' : `糖果 ${c + 1}`"
           @click="count(`${g}-${c}`)"
         >
           {{ counted[`${g}-${c}`] ?? '' }}
@@ -128,6 +136,9 @@ function count(key: string): void {
   color: #fff;
   background: radial-gradient(circle at 32% 28%, #fff 0 9%, transparent 10%), #e8336d;
   animation: drop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.candy:disabled {
+  cursor: default;
 }
 .candy.alt {
   background: radial-gradient(circle at 32% 28%, #fff 0 9%, transparent 10%), #2374d6;

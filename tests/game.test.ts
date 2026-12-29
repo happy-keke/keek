@@ -33,6 +33,17 @@ describe('calculator', () => {
     type(game, input)
     expect(game.outcome?.value).toBe(expected)
   })
+  it.each(['7÷2=×', '7÷2×'])('%s keeps the remainder instead of carrying on', (input) => {
+    const game = useGameStore()
+    type(game, input)
+    vi.runAllTimers()
+    type(game, '×')
+    expect(game.outcome).toEqual({ value: 3, remainder: 1 })
+    expect([game.left, game.operator, game.right]).toEqual(['7', '÷', '2'])
+    expect(game.message).toContain('还剩 1 个')
+    type(game, '8÷2=+1=')
+    expect(game.outcome?.value).toBe(5)
+  })
   it('recovers from dividing by zero', () => {
     const game = useGameStore()
     type(game, '5÷0=')
@@ -69,7 +80,10 @@ describe('quiz', () => {
   it('leaving during a check does not award a star', () => {
     const game = useGameStore()
     game.setMode('quiz')
-    type(game, '1=')
+    const { a, op, b } = game.question
+    const result = evaluate(a, op, b)
+    if (!result.ok) throw new Error('unsolvable question')
+    type(game, `${result.outcome.value}=`)
     game.setMode('calc')
     vi.runAllTimers()
     expect([game.stars, game.mood]).toEqual([0, 'idle'])
