@@ -211,6 +211,11 @@ function unlock(): void {
     for (const type of ['touchend', 'click', 'keydown']) {
       document.addEventListener(type, revive, { capture: true, passive: true })
     }
+    document.addEventListener('pointerdown', holdSpeech, { capture: true, passive: true })
+    // Registered after revive: recovering the audio must not cut off the speech.
+    for (const type of ['touchend', 'touchcancel']) {
+      document.addEventListener(type, releaseSpeech, { capture: true, passive: true })
+    }
     document.addEventListener('visibilitychange', () => {
       clock = null
       if (document.visibilityState === 'visible') {
@@ -234,6 +239,21 @@ let utterance: SpeechSynthesisUtterance | null = null
 let speechTimer: number | undefined
 let cancelledAt = -Infinity
 
+// Keys react on pointerdown, but iOS only accepts speech once the finger lifts.
+let touching = false
+let heldText: string | null = null
+
+function holdSpeech(event: PointerEvent): void {
+  if (event.pointerType === 'touch') touching = true
+}
+
+function releaseSpeech(): void {
+  touching = false
+  const text = heldText
+  heldText = null
+  if (text !== null) speak(text)
+}
+
 function cancelSpeech(): void {
   window.speechSynthesis.cancel()
   cancelledAt = performance.now()
@@ -242,6 +262,7 @@ function cancelSpeech(): void {
 function silence(): void {
   window.clearTimeout(speechTimer)
   utterance = null
+  heldText = null
   if ('speechSynthesis' in window) cancelSpeech()
 }
 
@@ -270,6 +291,10 @@ function startSpeech(text: string, retry: boolean): void {
 /** Says only the latest text: a newer call replaces whatever is being said. */
 function speak(text: string): void {
   if (!voiceOn.value || !('speechSynthesis' in window)) return
+  if (touching) {
+    heldText = text
+    return
+  }
   const synth = window.speechSynthesis
   window.clearTimeout(speechTimer)
   if (synth.speaking || synth.pending) cancelSpeech()

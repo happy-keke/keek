@@ -80,3 +80,38 @@ it('silence also drops speech that is still waiting', async () => {
   vi.advanceTimersByTime(3000)
   expect(synth.heard).toEqual(['你好'])
 })
+
+it('on touch screens, waits for the finger to lift before speaking', async () => {
+  const page = new EventTarget()
+  const node = { connect: () => undefined }
+  const order: string[] = []
+  vi.stubGlobal('document', page)
+  vi.stubGlobal('navigator', { maxTouchPoints: 0 })
+  vi.stubGlobal('AudioContext', class {
+    state = 'interrupted'
+    sampleRate = 5
+    destination = node
+    get currentTime() { return performance.now() }
+    createDynamicsCompressor = () => node
+    createBuffer = () => ({ getChannelData: () => new Float32Array(1) })
+    resume = async () => { order.push('resume') }
+  })
+  const sound = await load()
+  sound.unlock()
+  order.length = 0
+  const say = synth.speak.bind(synth)
+  synth.speak = (utterance) => { order.push('speak'); say(utterance) }
+
+  page.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType: 'touch' }))
+  sound.speak('5')
+  vi.advanceTimersByTime(300)
+  expect(synth.heard).toEqual([])
+  page.dispatchEvent(new Event('touchend'))
+  expect(synth.heard).toEqual(['5'])
+  expect(order).toEqual(['resume', 'speak'])
+
+  synth.speaking = false
+  page.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType: 'mouse' }))
+  sound.speak('6')
+  expect(synth.heard).toEqual(['5', '6'])
+})
